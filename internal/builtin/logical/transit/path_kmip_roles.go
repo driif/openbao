@@ -124,8 +124,6 @@ func (b *backend) pathKmipRoleRead(ctx context.Context, req *logical.Request, d 
 }
 
 func (b *backend) pathKmipRoleWrite(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	b.kmipMu.Lock()
-	defer b.kmipMu.Unlock()
 
 	name := d.Get("name").(string)
 

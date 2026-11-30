@@ -20,6 +20,13 @@ const (
 	kmipObjectTypeSymmetricKey = "SymmetricKey"
 )
 
+// Client-modifiable attributes. Everything else is server-managed.
+const (
+	kmipAttrName               = "Name"
+	kmipAttrObjectGroup        = "Object Group"
+	kmipAttrContactInformation = "Contact Information"
+)
+
 // KMIP lifecycle states, using the KMIP 1.x enumeration names.
 const (
 	kmipStatePreActive            = "PreActive"
@@ -28,6 +35,13 @@ const (
 	kmipStateCompromised          = "Compromised"
 	kmipStateDestroyed            = "Destroyed"
 	kmipStateDestroyedCompromised = "DestroyedCompromised"
+)
+
+// KMIP revocation reason codes (KMIP 1.4 section 9.1.3.2.19) that move an
+// object into the Compromised state.
+const (
+	kmipRevocationKeyCompromise = 2
+	kmipRevocationCACompromise  = 3
 )
 
 type kmipObject struct {
@@ -47,6 +61,10 @@ type kmipObject struct {
 
 	State string `json:"state"`
 
+	Names              []string `json:"names,omitempty"`
+	ObjectGroups       []string `json:"object_groups,omitempty"`
+	ContactInformation string   `json:"contact_information,omitempty"`
+
 	// Custom attributes support
 	CustomAttributes map[string][]string `json:"custom_attributes,omitempty"`
 
@@ -58,21 +76,28 @@ type kmipObject struct {
 	CompromiseOccurrenceDate int64 `json:"compromise_occurrence_date,omitempty"`
 	CompromiseDate           int64 `json:"compromise_date,omitempty"`
 	LastChangeDate           int64 `json:"last_change_date"`
+
+	// Revoke Attributes
+	RevocationReasonCode int    `json:"revocation_reason_code,omitempty"`
+	RevocationMessage    string `json:"revocation_message,omitempty"`
 }
 
 func (o *kmipObject) toKmipResponseData() map[string]any {
 	data := map[string]any{
-		"id":               o.ID,
-		"object_type":      o.ObjectType,
-		"origin":           o.Origin,
-		"key_name":         o.KeyName,
-		"key_version":      o.KeyVersion,
-		"algorithm":        o.Algorithm,
-		"length":           o.Length,
-		"usage_mask":       o.UsageMask,
-		"state":            o.State,
-		"initial_date":     o.InitialDate,
-		"last_change_date": o.LastChangeDate,
+		"id":                  o.ID,
+		"object_type":         o.ObjectType,
+		"origin":              o.Origin,
+		"key_name":            o.KeyName,
+		"key_version":         o.KeyVersion,
+		"algorithm":           o.Algorithm,
+		"length":              o.Length,
+		"usage_mask":          o.UsageMask,
+		"state":               o.State,
+		"names":               nonNilStrings(o.Names),
+		"object_groups":       nonNilStrings(o.ObjectGroups),
+		"contact_information": o.ContactInformation,
+		"initial_date":        o.InitialDate,
+		"last_change_date":    o.LastChangeDate,
 	}
 	custom := map[string][]string{}
 	for k, v := range o.CustomAttributes {
@@ -103,6 +128,13 @@ func (o *kmipObject) updateLastChangeDate(now time.Time) {
 	o.LastChangeDate = now.Unix()
 }
 
+func nonNilStrings(in []string) []string {
+	if in == nil {
+		return []string{}
+	}
+	return slices.Clone(in)
+}
+
 func kmipObjectPath(id string) string {
 	return kmipObjectStoragePrefix + id
 }
@@ -122,7 +154,7 @@ func kmipKeyType(algorithm string, length int) (keysutil.KeyType, error) {
 	}
 }
 
-func (b *backend) storeKMIPObject(ctx context.Context, s logical.Storage, obj *kmipObject) error {
+func (b *backend) storeKmipObject(ctx context.Context, s logical.Storage, obj *kmipObject) error {
 	entry, err := logical.StorageEntryJSON(kmipObjectPath(obj.ID), obj)
 	if err != nil {
 		return err
@@ -130,7 +162,7 @@ func (b *backend) storeKMIPObject(ctx context.Context, s logical.Storage, obj *k
 	return s.Put(ctx, entry)
 }
 
-func (b *backend) loadKMIPObject(ctx context.Context, s logical.Storage, id string) (*kmipObject, error) {
+func (b *backend) loadKmipObject(ctx context.Context, s logical.Storage, id string) (*kmipObject, error) {
 	if id == "" {
 		return nil, logical.CodedError(http.StatusBadRequest, "missing object unique identifier")
 	}
@@ -148,6 +180,6 @@ func (b *backend) loadKMIPObject(ctx context.Context, s logical.Storage, id stri
 	return &obj, nil
 }
 
-func (b *backend) listKMIPObjectIDs(ctx context.Context, s logical.Storage) ([]string, error) {
+func (b *backend) listKmipObjectIds(ctx context.Context, s logical.Storage) ([]string, error) {
 	return s.List(ctx, kmipObjectStoragePrefix)
 }

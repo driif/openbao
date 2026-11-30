@@ -22,6 +22,12 @@ var stateToKMIP = map[string]kmip.State{
 	"DestroyedCompromised": kmip.StateDestroyedCompromised,
 }
 
+var ignoredTemplateAttributes = []kmip.AttributeName{
+	kmip.AttributeNameOperationPolicyName,
+	kmip.AttributeNameCryptographicParameters,
+	kmip.AttributeNameObjectType,
+}
+
 func stateFromKMIP(st kmip.State) (string, bool) {
 	for k, v := range stateToKMIP {
 		if v == st {
